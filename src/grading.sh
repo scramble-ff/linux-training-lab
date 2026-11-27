@@ -188,9 +188,19 @@ arcade_progress() {
     printf '\n\n'
 }
 
+stats_completion() {
+    local label=$1 cleared=$2 count=$3 color=$4
+    if (( count )); then
+        printf '%s: %s%d / %d (%d%%)%s\n' "$label" "$color" "$cleared" "$count" \
+            "$(((100 * cleared + count / 2) / count))" "$reset"
+    else
+        printf '%s: 0 / 0 (outside this run)\n' "$label"
+    fi
+}
+
 show_stats() {
     local details=$1 position id index key marks status solved limit elapsed heading run=Course
-    local independent=0 assisted=0 available=0 verified=0 possible=0 puzzles=0
+    local independent=0 assisted=0 available=0 verified=0 possible=0 puzzles=0 puzzles_cleared=0
     local next_label='' next_action='' checklist='' pink='' sky='' gold='' reset=''
     local star='*' arrow='>' block='#' locale_name=${LC_ALL:-${LC_CTYPE:-${LANG:-C}}}
     if [[ -t 1 && ${TERM:-dumb} != dumb ]]; then
@@ -198,8 +208,8 @@ show_stats() {
             *UTF-8*|*UTF8*) star='✦' arrow='▸' block='▰' ;;
         esac
         if [[ -z ${NO_COLOR:-} ]]; then
-            pink=$'\033[1;95m' sky=$'\033[1;96m' gold=$'\033[1;93m' reset=$'\033[0m'
-            if [[ "$TERM" == *256color* || ${COLORTERM:-} == truecolor || ${COLORTERM:-} == 24bit ]]; then
+            pink=$theme_accent sky=$theme_secondary gold=$theme_reward reset=$'\033[0m'
+            if [[ "$theme_name" == 'Neon Harbor' && ( "$TERM" == *256color* || ${COLORTERM:-} == truecolor || ${COLORTERM:-} == 24bit ) ]]; then
                 pink=$'\033[1;38;5;213m' sky=$'\033[1;38;5;81m' gold=$'\033[1;38;5;221m'
             fi
         fi
@@ -247,6 +257,7 @@ show_stats() {
             continue
         fi
         puzzles=$((puzzles+1))
+        if is_solved "$id"; then puzzles_cleared=$((puzzles_cleared+1)); fi
         possible=$((possible+${#objectives[@]}))
         marks=''
         for index in "${!objectives[@]}"; do
@@ -278,6 +289,8 @@ show_stats() {
         fi
     done
 
+    stats_completion 'Guided challenges' "$((independent+assisted))" "$available" "$sky"
+    stats_completion 'Puzzle challenges' "$puzzles_cleared" "$puzzles" "$pink"
     if (( available )); then
         if [[ -t 1 ]]; then
             printf 'Independent guided clears    %s%d%s\nWalkthrough clears           %d\n' "$sky" "$independent" "$reset" "$assisted"

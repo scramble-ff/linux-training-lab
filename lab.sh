@@ -52,7 +52,8 @@ Table of contents groups lessons by topic.
 With an installed course, picking the current lesson resumes it. Picking
 another opens separate practice. A [~] marks a walkthrough completion;
 [x] includes independent replays. Course options includes restart,
-navigation preferences and teardown. Open Player Stats to review
+navigation preferences and color themes. Choose Teardown on the main menu
+to remove the installed lab. Open Player Stats to review
 lessons where you used a hint or a walkthrough.
 GUIDE
 }
@@ -90,7 +91,7 @@ Saving and restoring
   in your installed course. To export practice, use bn save in that shell.
   bn save defaults to ~/beginnix-progress.txt. Save outside the lab so
   the checkpoint survives teardown. Teardown also removes archived labs,
-  practice sessions, lesson-shell history, and your navigation preference.
+  practice sessions, lesson-shell history, navigation preference, and color theme.
 
 Command-line shortcuts
   bash lab.sh setup             Open the course menu.
@@ -103,7 +104,7 @@ Command-line shortcuts
 An explicit starting lesson opens separate practice if a course exists.
 In the shell, bn, beginnix and lab are interchangeable. Setup also accepts
 -i or --setup. Teardown also accepts -t or --teardown. The menu asks for
-confirmation before teardown under Course options. The command-line teardown acts immediately.
+confirmation before removing the lab. The command-line teardown acts immediately.
 Set LAB_SHELL=bash or LAB_SHELL=zsh to choose the lesson shell.
 HELP
 }
@@ -169,18 +170,41 @@ init_state() {
     score=0 mistakes=0 attempts=0 finished=, earned=, reassessed=,
     prepare "$current"
     save_state
-    touch -- "$state_dir/.expanded-search-fixtures" "$state_dir/.lesson-prompts-v31" "$state_dir/.hidden-note-v45" "$state_dir/.lesson-prompts-v52"
+    touch -- "$state_dir/.expanded-search-fixtures" "$state_dir/.lesson-prompts-v31" "$state_dir/.hidden-note-v45" "$state_dir/.lesson-prompts-v53"
+}
+
+theme_names=('Neon Harbor' 'Glacier' 'Amber Terminal')
+
+load_theme() {
+    local saved='' badge accent secondary heading reward
+    if [[ -f "$root/.theme" ]]; then IFS= read -r saved < "$root/.theme" || :; fi
+    case "$saved" in
+        'Glacier')
+            theme_name=$saved
+            badge='97;44' accent=94 secondary=96 heading=96 reward=97 ;;
+        'Amber Terminal')
+            theme_name=$saved
+            badge='30;103' accent=93 secondary=97 heading=93 reward=33 ;;
+        *)
+            theme_name='Neon Harbor'
+            badge='97;45' accent=95 secondary=96 heading=92 reward=93 ;;
+    esac
+    printf -v theme_badge '\033[1;%sm' "$badge"
+    printf -v theme_accent '\033[1;%sm' "$accent"
+    printf -v theme_secondary '\033[1;%sm' "$secondary"
+    printf -v theme_heading '\033[1;%sm' "$heading"
+    printf -v theme_reward '\033[1;%sm' "$reward"
 }
 
 lesson_heading() {
     local color='' reset=''
     if [[ -t 1 && ${TERM:-dumb} != dumb && -z ${NO_COLOR:-} ]]; then
         case "${2:-task}" in
-            submit) color=$'\033[1;95m' ;;
-            success) color=$'\033[1;92m' ;;
-            milestone) color=$'\033[1;93m' ;;
-            example|task) color=$'\033[1;92m' ;;
-            *) color=$'\033[1;96m' ;;
+            submit) color=$theme_accent ;;
+            success) color=$theme_heading ;;
+            milestone) color=$theme_reward ;;
+            example|task) color=$theme_heading ;;
+            *) color=$theme_secondary ;;
         esac
         reset=$'\033[0m'
     fi
@@ -312,8 +336,9 @@ precmd_functions+=(_bn_after_submit)
 _bn_prompt_template='[BEGINNIX LAB] [CHALLENGE_LABEL] %~
 %# '
 if [[ -t 2 && ${TERM:-dumb} != dumb && -z ${NO_COLOR:-} ]]; then
-    _bn_prompt_template='%K{magenta}%F{white}%B[BEGINNIX LAB] [CHALLENGE_LABEL]%b%f%k %B%F{cyan}%~%f%b
-%# '
+    _bn_reset=$'\e[0m'
+    _bn_prompt_template="%{$BEGINNIX_BADGE%}[BEGINNIX LAB] [CHALLENGE_LABEL]%{$_bn_reset%} %{$BEGINNIX_PATH_COLOR%}%~%{$_bn_reset%}
+%# "
 fi
 unset ZDOTDIR
 ZSHRC
@@ -323,7 +348,7 @@ PROMPT_COMMAND+=(_bn_after_submit)
 set -o emacs
 _bn_prompt_template='[BEGINNIX LAB] [CHALLENGE_LABEL] \w\n\$ '
 if [[ -t 2 && ${TERM:-dumb} != dumb && -z ${NO_COLOR:-} ]]; then
-    _bn_prompt_template='\[\e[1;97;45m\][BEGINNIX LAB] [CHALLENGE_LABEL]\[\e[0m\] \[\e[1;96m\]\w\[\e[0m\]\n\$ '
+    _bn_prompt_template='\['"$BEGINNIX_BADGE"'\][BEGINNIX LAB] [CHALLENGE_LABEL]\[\e[0m\] \['"$BEGINNIX_PATH_COLOR"'\]\w\[\e[0m\]\n\$ '
     alias ls='ls --color=auto'
 fi
 BASHRC
@@ -449,7 +474,7 @@ restore_checkpoint() {
     IFS=, read -r -a revealed <<< "${checkpoint_hinted#,}"
     for challenge in "${revealed[@]}"; do touch -- "$state_dir/.hint-$challenge"; done
     save_state
-    touch -- "$state_dir/.expanded-search-fixtures" "$state_dir/.lesson-prompts-v31" "$state_dir/.hidden-note-v45" "$state_dir/.lesson-prompts-v52"
+    touch -- "$state_dir/.expanded-search-fixtures" "$state_dir/.lesson-prompts-v31" "$state_dir/.hidden-note-v45" "$state_dir/.lesson-prompts-v53"
 }
 
 valid_start_position() {
@@ -531,7 +556,7 @@ choose_row() {
         interactive=1
         if [[ ${TERM:-dumb} != dumb ]]; then
             cursor_menu=1
-            if [[ -z ${NO_COLOR:-} ]]; then highlight=$'\033[1;97;45m' reset=$'\033[0m'; fi
+            if [[ -z ${NO_COLOR:-} ]]; then highlight=$theme_badge reset=$'\033[0m'; fi
         fi
     fi
     pick=0
@@ -554,7 +579,7 @@ choose_row() {
                     printf '\033[H\033[2J'
                 fi
                 if [[ "$style" == home ]]; then
-                    if [[ -n "$highlight" ]]; then printf '\033[1;96m'; fi
+                    if [[ -n "$highlight" ]]; then printf '%s' "$theme_secondary"; fi
                     show_banner
                     printf '%s' "$reset"
                 else printf ' BEGINNIX / Neon Harbor Dispatch\n'; banner_rows=1; fi
@@ -692,6 +717,7 @@ run_lesson_shell() {
     # Bind prompt actions to this particular interactive shell.
     (
         export BEGINNIX_LESSON_PID=$BASHPID
+        export BEGINNIX_BADGE="$theme_badge" BEGINNIX_PATH_COLOR="$theme_secondary"
         if [[ "$selected_shell" == bash ]]; then
             exec "$shell_path" --noprofile --rcfile "$root/bashrc" -i
         else
@@ -825,7 +851,7 @@ choose_lesson() {
 lab_menu() {
     local run_total=$total run_label=lessons
     local enter_first=$1 practice_dir='' screen=0 pick number completed=0
-    local choice notice='' mode home_detail
+    local choice theme_file notice='' mode home_detail
     local -a options
     local -A practices=()
     if [[ "$state_dir" != "$root" ]]; then
@@ -837,6 +863,7 @@ lab_menu() {
     trap 'menu_close; exit 130' INT
     trap 'menu_close; exit 143' TERM HUP
     while :; do
+        load_theme
         if (( enter_first )) && installed; then
             menu_close
             lock_installed
@@ -884,7 +911,9 @@ lab_menu() {
         else options+=('More starting options'); fi
         if [[ -f "$launch_save" ]]; then options+=('Load saved course'); fi
         if installed; then options+=('Course options' 'Save and quit'); fi
-        options+=('How to play' 'Exit')
+        options+=('How to play')
+        if installed; then options+=('Teardown'); fi
+        options+=('Exit')
         menu_style=home menu_detail="$home_detail" choose_row "Main menu${notice:+ — $notice}" "${options[@]}"
         notice=''
         choice=${options[pick]}
@@ -893,7 +922,7 @@ lab_menu() {
             if (( current <= total )); then options+=('Restart main course lesson'); fi
             if [[ -f "$root/.auto-move" ]]; then options+=('Navigation — Always move to next challenge')
             else options+=('Navigation — Ask after submission'); fi
-            options+=('Teardown' 'Back')
+            options+=('Teardown' "Color theme — $theme_name" 'Back')
             choose_row 'Course options' "${options[@]}"
             choice=${options[pick]}
         fi
@@ -916,6 +945,16 @@ lab_menu() {
                     if notice=$("$root/bin/beginnix" restart --confirm "$(challenge_position "$current")" 2>&1); then enter_first=1; notice=''; fi
                 fi ;;
             Exit) break ;;
+            'Color theme — '*)
+                choose_row "Color theme · Current: $theme_name" "${theme_names[@]}" 'Back'
+                if (( pick < ${#theme_names[@]} )); then
+                    lock_installed
+                    theme_file=$(mktemp "$root/.theme.XXXXXX")
+                    printf '%s\n' "${theme_names[pick]}" > "$theme_file"
+                    mv -fT -- "$theme_file" "$root/.theme"
+                    exec 9<&-
+                    notice="Color theme set to ${theme_names[pick]}"
+                fi ;;
             'Navigation — '*)
                 choose_row 'After a successful submission' 'Ask again' 'Always move to next challenge' 'Back'
                 if (( pick == 0 )); then bash "${BASH_SOURCE[0]}" move ask
@@ -1053,6 +1092,7 @@ show_answer() {
 }
 
 main() {
+    load_theme
     if (( $# == 0 )) && [[ ! -t 0 || ! -t 1 ]]; then usage; return; fi
     case "${1:-setup}" in
         menu)
@@ -1276,7 +1316,7 @@ main() {
 previous_course_order=(1 2 6 19 20 21 22 23 24 25 26 3 4 18 41 7 8 9 10 12 11 13 14 15 16 17 5 27 28 29 30)
 course_order=(1 2 6 19 20 21 22 23 24 31 25 26 3 4 18 41 7 8 9 10 12 11 13 14 15 16 17 5 32 33 34 35 36 27 29 30 28 37 38 39 40)
 total=${#course_order[@]}
-version=52
+version=53
 puzzle_start_id=27
 lesson_titles=(
     [41]="Fetch the relay system label"
@@ -1486,12 +1526,12 @@ refresh_search_fixtures() {
 
 refresh_lesson_prompts() {
     local lesson lesson_dir
-    if [[ ! -e "$state_dir/.lesson-prompts-v52" ]]; then
+    if [[ ! -e "$state_dir/.lesson-prompts-v53" ]]; then
         for lesson in "${course_order[@]}"; do
             lesson_dir=$(folder "$lesson")
             if [[ -f "$lesson_dir/README.txt" ]]; then write_intro "$lesson" "$lesson_dir"; fi
         done
-        touch -- "$state_dir/.lesson-prompts-v52"
+        touch -- "$state_dir/.lesson-prompts-v53"
     fi
     if [[ ! -e "$state_dir/.hidden-note-v45" ]]; then
         lesson_dir=$(folder 2)
@@ -3494,8 +3534,19 @@ directly, grant yourself execute permission and use its relative path.
 
 The checker runs label.sh directly with different arguments.
 
+Shell tip
+Want to see the output beside your script? In Vim or Neovim, press Esc,
+type :w and press Enter to save. Then run the command for your editor.
+
+  Vim       :vsplit | terminal ++curwin
+  Neovim    :vsplit | terminal
+
+:vsplit opens a pane beside your script. Vim's ++curwin tells it to
+use that pane for the terminal. In the terminal pane, run the bash
+command above to compare your saved script with its output.
+
 Suggested commands
-  bash  chmod  printf  vim  nvim
+  bash  chmod  printf  nano  vim  nvim
 PROMPT
         32:hint) printf 'Bash gives the values after the script name to numbered variables. Pass each value as its own argument to printf.\n' ;;
         32:answer) cat <<'ANSWER' ;;
@@ -3686,54 +3737,64 @@ rows can be in any order.
 
 Try this
 
-Save these three rows in example.txt.
+1. See what awk reads. Run these two commands at the shell prompt.
 
-  desk|open
-  gate|paused
-  desk|closed
+  printf '%s\n' 'desk|open' 'gate|paused' 'desk|closed' > example.txt
+  awk -F '|' '{ print $1, $2 }' example.txt
 
-Save this complete awk program in example.awk.
+-F '|' splits a row into fields at each pipe. On the first row, $1
+is desk and $2 is open. The comma in print puts a space between them,
+so you see desk open. What will awk print for the third row?
+
+2. Remember one value per name. Open example.awk in your editor.
+An .awk file holds the instructions awk should run. Save this in it.
 
   { latest[$1] = $2 }
+
+That line runs once per input row. Think of latest as a list of
+labeled slots. The name before the pipe tells awk which slot to use.
+
+  desk|open     stores open in the desk slot
+  gate|paused   stores paused in a second slot named gate
+  desk|closed   replaces open with closed in the desk slot
+
+3. Read the slots. Add this block below the first line in example.awk.
+
   END {
       for (name in latest) {
-          if (latest[name] == "closed") {
-              print name "|" latest[name]
-          }
+          print name "|" latest[name]
       }
   }
 
-Run the example with this exact command.
+END runs once after all rows. The loop visits each saved name. The
+print line joins that name, a literal pipe, and its saved value.
+At the shell prompt, run the file with -f and give it the example data.
 
   awk -F '|' -f example.awk example.txt
 
-It prints this line.
+You should see desk|closed and gate|paused on separate lines, in either
+order. If desk|open also appears, check that print is inside END.
 
-  desk|closed
+4. Filter the results. Replace the print line in example.awk with this:
 
-How the example works
+  if (latest[name] == "closed") print name "|" latest[name]
 
-  -F '|' splits each row at the pipe character. $1 is the first
-  field and $2 is the second. -f tells awk to read a program file.
-
-  The first block runs once per row. latest is just the name we
-  chose for an array. latest["desk"] starts as "open", then the
-  third row replaces it with "closed".
-
-  END runs once, after all the rows have been read. The for loop
-  visits the keys desk and gate. The if statement prints only
-  the key whose saved value is "closed".
+Run the same command again. Now only desk|closed should appear. A
+single = stores a value. A double == compares two values.
 
 Your turn
+Copy your working example, then edit the copy for the dispatcher.
 
-Use this same structure in states.awk. Change the condition so
-it accepts HOLD or WAIT. In awk, || means either condition can pass.
-Run your exercise program with this command.
+  cp example.awk states.awk
+
+Change the if condition to accept either HOLD or WAIT. Join two complete
+comparisons with ||, as in (color == "red" || color == "blue"). Then run
+your file on the real updates and check one parcel's last row by eye.
 
   awk -F '|' -f states.awk updates.txt
 
 Suggested commands
-  awk  vim  nvim
+  awk  cp  nano  vim  nvim
 PROMPT
         36:hint) printf 'Use the ID as the key in an array. Assigning a new status to the same key replaces the old one.\n' ;;
         36:answer) cat <<'ANSWER' ;;
@@ -4074,9 +4135,19 @@ arcade_progress() {
     printf '\n\n'
 }
 
+stats_completion() {
+    local label=$1 cleared=$2 count=$3 color=$4
+    if (( count )); then
+        printf '%s: %s%d / %d (%d%%)%s\n' "$label" "$color" "$cleared" "$count" \
+            "$(((100 * cleared + count / 2) / count))" "$reset"
+    else
+        printf '%s: 0 / 0 (outside this run)\n' "$label"
+    fi
+}
+
 show_stats() {
     local details=$1 position id index key marks status solved limit elapsed heading run=Course
-    local independent=0 assisted=0 available=0 verified=0 possible=0 puzzles=0
+    local independent=0 assisted=0 available=0 verified=0 possible=0 puzzles=0 puzzles_cleared=0
     local next_label='' next_action='' checklist='' pink='' sky='' gold='' reset=''
     local star='*' arrow='>' block='#' locale_name=${LC_ALL:-${LC_CTYPE:-${LANG:-C}}}
     if [[ -t 1 && ${TERM:-dumb} != dumb ]]; then
@@ -4084,8 +4155,8 @@ show_stats() {
             *UTF-8*|*UTF8*) star='✦' arrow='▸' block='▰' ;;
         esac
         if [[ -z ${NO_COLOR:-} ]]; then
-            pink=$'\033[1;95m' sky=$'\033[1;96m' gold=$'\033[1;93m' reset=$'\033[0m'
-            if [[ "$TERM" == *256color* || ${COLORTERM:-} == truecolor || ${COLORTERM:-} == 24bit ]]; then
+            pink=$theme_accent sky=$theme_secondary gold=$theme_reward reset=$'\033[0m'
+            if [[ "$theme_name" == 'Neon Harbor' && ( "$TERM" == *256color* || ${COLORTERM:-} == truecolor || ${COLORTERM:-} == 24bit ) ]]; then
                 pink=$'\033[1;38;5;213m' sky=$'\033[1;38;5;81m' gold=$'\033[1;38;5;221m'
             fi
         fi
@@ -4133,6 +4204,7 @@ show_stats() {
             continue
         fi
         puzzles=$((puzzles+1))
+        if is_solved "$id"; then puzzles_cleared=$((puzzles_cleared+1)); fi
         possible=$((possible+${#objectives[@]}))
         marks=''
         for index in "${!objectives[@]}"; do
@@ -4164,6 +4236,8 @@ show_stats() {
         fi
     done
 
+    stats_completion 'Guided challenges' "$((independent+assisted))" "$available" "$sky"
+    stats_completion 'Puzzle challenges' "$puzzles_cleared" "$puzzles" "$pink"
     if (( available )); then
         if [[ -t 1 ]]; then
             printf 'Independent guided clears    %s%d%s\nWalkthrough clears           %d\n' "$sky" "$independent" "$reset" "$assisted"

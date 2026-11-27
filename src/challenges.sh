@@ -1906,8 +1906,19 @@ directly, grant yourself execute permission and use its relative path.
 
 The checker runs label.sh directly with different arguments.
 
+Shell tip
+Want to see the output beside your script? In Vim or Neovim, press Esc,
+type :w and press Enter to save. Then run the command for your editor.
+
+  Vim       :vsplit | terminal ++curwin
+  Neovim    :vsplit | terminal
+
+:vsplit opens a pane beside your script. Vim's ++curwin tells it to
+use that pane for the terminal. In the terminal pane, run the bash
+command above to compare your saved script with its output.
+
 Suggested commands
-  bash  chmod  printf  vim  nvim
+  bash  chmod  printf  nano  vim  nvim
 PROMPT
         32:hint) printf 'Bash gives the values after the script name to numbered variables. Pass each value as its own argument to printf.\n' ;;
         32:answer) cat <<'ANSWER' ;;
@@ -2098,54 +2109,64 @@ rows can be in any order.
 
 Try this
 
-Save these three rows in example.txt.
+1. See what awk reads. Run these two commands at the shell prompt.
 
-  desk|open
-  gate|paused
-  desk|closed
+  printf '%s\n' 'desk|open' 'gate|paused' 'desk|closed' > example.txt
+  awk -F '|' '{ print $1, $2 }' example.txt
 
-Save this complete awk program in example.awk.
+-F '|' splits a row into fields at each pipe. On the first row, $1
+is desk and $2 is open. The comma in print puts a space between them,
+so you see desk open. What will awk print for the third row?
+
+2. Remember one value per name. Open example.awk in your editor.
+An .awk file holds the instructions awk should run. Save this in it.
 
   { latest[$1] = $2 }
+
+That line runs once per input row. Think of latest as a list of
+labeled slots. The name before the pipe tells awk which slot to use.
+
+  desk|open     stores open in the desk slot
+  gate|paused   stores paused in a second slot named gate
+  desk|closed   replaces open with closed in the desk slot
+
+3. Read the slots. Add this block below the first line in example.awk.
+
   END {
       for (name in latest) {
-          if (latest[name] == "closed") {
-              print name "|" latest[name]
-          }
+          print name "|" latest[name]
       }
   }
 
-Run the example with this exact command.
+END runs once after all rows. The loop visits each saved name. The
+print line joins that name, a literal pipe, and its saved value.
+At the shell prompt, run the file with -f and give it the example data.
 
   awk -F '|' -f example.awk example.txt
 
-It prints this line.
+You should see desk|closed and gate|paused on separate lines, in either
+order. If desk|open also appears, check that print is inside END.
 
-  desk|closed
+4. Filter the results. Replace the print line in example.awk with this:
 
-How the example works
+  if (latest[name] == "closed") print name "|" latest[name]
 
-  -F '|' splits each row at the pipe character. $1 is the first
-  field and $2 is the second. -f tells awk to read a program file.
-
-  The first block runs once per row. latest is just the name we
-  chose for an array. latest["desk"] starts as "open", then the
-  third row replaces it with "closed".
-
-  END runs once, after all the rows have been read. The for loop
-  visits the keys desk and gate. The if statement prints only
-  the key whose saved value is "closed".
+Run the same command again. Now only desk|closed should appear. A
+single = stores a value. A double == compares two values.
 
 Your turn
+Copy your working example, then edit the copy for the dispatcher.
 
-Use this same structure in states.awk. Change the condition so
-it accepts HOLD or WAIT. In awk, || means either condition can pass.
-Run your exercise program with this command.
+  cp example.awk states.awk
+
+Change the if condition to accept either HOLD or WAIT. Join two complete
+comparisons with ||, as in (color == "red" || color == "blue"). Then run
+your file on the real updates and check one parcel's last row by eye.
 
   awk -F '|' -f states.awk updates.txt
 
 Suggested commands
-  awk  vim  nvim
+  awk  cp  nano  vim  nvim
 PROMPT
         36:hint) printf 'Use the ID as the key in an array. Assigning a new status to the same key replaces the old one.\n' ;;
         36:answer) cat <<'ANSWER' ;;

@@ -49,7 +49,8 @@ Table of contents groups lessons by topic.
 With an installed course, picking the current lesson resumes it. Picking
 another opens separate practice. A [~] marks a walkthrough completion;
 [x] includes independent replays. Course options includes restart,
-navigation preferences and teardown. Open Player Stats to review
+navigation preferences and color themes. Choose Teardown on the main menu
+to remove the installed lab. Open Player Stats to review
 lessons where you used a hint or a walkthrough.
 GUIDE
 }
@@ -87,7 +88,7 @@ Saving and restoring
   in your installed course. To export practice, use bn save in that shell.
   bn save defaults to ~/beginnix-progress.txt. Save outside the lab so
   the checkpoint survives teardown. Teardown also removes archived labs,
-  practice sessions, lesson-shell history, and your navigation preference.
+  practice sessions, lesson-shell history, navigation preference, and color theme.
 
 Command-line shortcuts
   bash lab.sh setup             Open the course menu.
@@ -100,7 +101,7 @@ Command-line shortcuts
 An explicit starting lesson opens separate practice if a course exists.
 In the shell, bn, beginnix and lab are interchangeable. Setup also accepts
 -i or --setup. Teardown also accepts -t or --teardown. The menu asks for
-confirmation before teardown under Course options. The command-line teardown acts immediately.
+confirmation before removing the lab. The command-line teardown acts immediately.
 Set LAB_SHELL=bash or LAB_SHELL=zsh to choose the lesson shell.
 HELP
 }
@@ -166,18 +167,41 @@ init_state() {
     score=0 mistakes=0 attempts=0 finished=, earned=, reassessed=,
     prepare "$current"
     save_state
-    touch -- "$state_dir/.expanded-search-fixtures" "$state_dir/.lesson-prompts-v31" "$state_dir/.hidden-note-v45" "$state_dir/.lesson-prompts-v52"
+    touch -- "$state_dir/.expanded-search-fixtures" "$state_dir/.lesson-prompts-v31" "$state_dir/.hidden-note-v45" "$state_dir/.lesson-prompts-v53"
+}
+
+theme_names=('Neon Harbor' 'Glacier' 'Amber Terminal')
+
+load_theme() {
+    local saved='' badge accent secondary heading reward
+    if [[ -f "$root/.theme" ]]; then IFS= read -r saved < "$root/.theme" || :; fi
+    case "$saved" in
+        'Glacier')
+            theme_name=$saved
+            badge='97;44' accent=94 secondary=96 heading=96 reward=97 ;;
+        'Amber Terminal')
+            theme_name=$saved
+            badge='30;103' accent=93 secondary=97 heading=93 reward=33 ;;
+        *)
+            theme_name='Neon Harbor'
+            badge='97;45' accent=95 secondary=96 heading=92 reward=93 ;;
+    esac
+    printf -v theme_badge '\033[1;%sm' "$badge"
+    printf -v theme_accent '\033[1;%sm' "$accent"
+    printf -v theme_secondary '\033[1;%sm' "$secondary"
+    printf -v theme_heading '\033[1;%sm' "$heading"
+    printf -v theme_reward '\033[1;%sm' "$reward"
 }
 
 lesson_heading() {
     local color='' reset=''
     if [[ -t 1 && ${TERM:-dumb} != dumb && -z ${NO_COLOR:-} ]]; then
         case "${2:-task}" in
-            submit) color=$'\033[1;95m' ;;
-            success) color=$'\033[1;92m' ;;
-            milestone) color=$'\033[1;93m' ;;
-            example|task) color=$'\033[1;92m' ;;
-            *) color=$'\033[1;96m' ;;
+            submit) color=$theme_accent ;;
+            success) color=$theme_heading ;;
+            milestone) color=$theme_reward ;;
+            example|task) color=$theme_heading ;;
+            *) color=$theme_secondary ;;
         esac
         reset=$'\033[0m'
     fi
@@ -309,8 +333,9 @@ precmd_functions+=(_bn_after_submit)
 _bn_prompt_template='[BEGINNIX LAB] [CHALLENGE_LABEL] %~
 %# '
 if [[ -t 2 && ${TERM:-dumb} != dumb && -z ${NO_COLOR:-} ]]; then
-    _bn_prompt_template='%K{magenta}%F{white}%B[BEGINNIX LAB] [CHALLENGE_LABEL]%b%f%k %B%F{cyan}%~%f%b
-%# '
+    _bn_reset=$'\e[0m'
+    _bn_prompt_template="%{$BEGINNIX_BADGE%}[BEGINNIX LAB] [CHALLENGE_LABEL]%{$_bn_reset%} %{$BEGINNIX_PATH_COLOR%}%~%{$_bn_reset%}
+%# "
 fi
 unset ZDOTDIR
 ZSHRC
@@ -320,7 +345,7 @@ PROMPT_COMMAND+=(_bn_after_submit)
 set -o emacs
 _bn_prompt_template='[BEGINNIX LAB] [CHALLENGE_LABEL] \w\n\$ '
 if [[ -t 2 && ${TERM:-dumb} != dumb && -z ${NO_COLOR:-} ]]; then
-    _bn_prompt_template='\[\e[1;97;45m\][BEGINNIX LAB] [CHALLENGE_LABEL]\[\e[0m\] \[\e[1;96m\]\w\[\e[0m\]\n\$ '
+    _bn_prompt_template='\['"$BEGINNIX_BADGE"'\][BEGINNIX LAB] [CHALLENGE_LABEL]\[\e[0m\] \['"$BEGINNIX_PATH_COLOR"'\]\w\[\e[0m\]\n\$ '
     alias ls='ls --color=auto'
 fi
 BASHRC
@@ -446,7 +471,7 @@ restore_checkpoint() {
     IFS=, read -r -a revealed <<< "${checkpoint_hinted#,}"
     for challenge in "${revealed[@]}"; do touch -- "$state_dir/.hint-$challenge"; done
     save_state
-    touch -- "$state_dir/.expanded-search-fixtures" "$state_dir/.lesson-prompts-v31" "$state_dir/.hidden-note-v45" "$state_dir/.lesson-prompts-v52"
+    touch -- "$state_dir/.expanded-search-fixtures" "$state_dir/.lesson-prompts-v31" "$state_dir/.hidden-note-v45" "$state_dir/.lesson-prompts-v53"
 }
 
 valid_start_position() {
@@ -528,7 +553,7 @@ choose_row() {
         interactive=1
         if [[ ${TERM:-dumb} != dumb ]]; then
             cursor_menu=1
-            if [[ -z ${NO_COLOR:-} ]]; then highlight=$'\033[1;97;45m' reset=$'\033[0m'; fi
+            if [[ -z ${NO_COLOR:-} ]]; then highlight=$theme_badge reset=$'\033[0m'; fi
         fi
     fi
     pick=0
@@ -551,7 +576,7 @@ choose_row() {
                     printf '\033[H\033[2J'
                 fi
                 if [[ "$style" == home ]]; then
-                    if [[ -n "$highlight" ]]; then printf '\033[1;96m'; fi
+                    if [[ -n "$highlight" ]]; then printf '%s' "$theme_secondary"; fi
                     show_banner
                     printf '%s' "$reset"
                 else printf ' BEGINNIX / Neon Harbor Dispatch\n'; banner_rows=1; fi
@@ -689,6 +714,7 @@ run_lesson_shell() {
     # Bind prompt actions to this particular interactive shell.
     (
         export BEGINNIX_LESSON_PID=$BASHPID
+        export BEGINNIX_BADGE="$theme_badge" BEGINNIX_PATH_COLOR="$theme_secondary"
         if [[ "$selected_shell" == bash ]]; then
             exec "$shell_path" --noprofile --rcfile "$root/bashrc" -i
         else
@@ -822,7 +848,7 @@ choose_lesson() {
 lab_menu() {
     local run_total=$total run_label=lessons
     local enter_first=$1 practice_dir='' screen=0 pick number completed=0
-    local choice notice='' mode home_detail
+    local choice theme_file notice='' mode home_detail
     local -a options
     local -A practices=()
     if [[ "$state_dir" != "$root" ]]; then
@@ -834,6 +860,7 @@ lab_menu() {
     trap 'menu_close; exit 130' INT
     trap 'menu_close; exit 143' TERM HUP
     while :; do
+        load_theme
         if (( enter_first )) && installed; then
             menu_close
             lock_installed
@@ -881,7 +908,9 @@ lab_menu() {
         else options+=('More starting options'); fi
         if [[ -f "$launch_save" ]]; then options+=('Load saved course'); fi
         if installed; then options+=('Course options' 'Save and quit'); fi
-        options+=('How to play' 'Exit')
+        options+=('How to play')
+        if installed; then options+=('Teardown'); fi
+        options+=('Exit')
         menu_style=home menu_detail="$home_detail" choose_row "Main menu${notice:+ — $notice}" "${options[@]}"
         notice=''
         choice=${options[pick]}
@@ -890,7 +919,7 @@ lab_menu() {
             if (( current <= total )); then options+=('Restart main course lesson'); fi
             if [[ -f "$root/.auto-move" ]]; then options+=('Navigation — Always move to next challenge')
             else options+=('Navigation — Ask after submission'); fi
-            options+=('Teardown' 'Back')
+            options+=('Teardown' "Color theme — $theme_name" 'Back')
             choose_row 'Course options' "${options[@]}"
             choice=${options[pick]}
         fi
@@ -913,6 +942,16 @@ lab_menu() {
                     if notice=$("$root/bin/beginnix" restart --confirm "$(challenge_position "$current")" 2>&1); then enter_first=1; notice=''; fi
                 fi ;;
             Exit) break ;;
+            'Color theme — '*)
+                choose_row "Color theme · Current: $theme_name" "${theme_names[@]}" 'Back'
+                if (( pick < ${#theme_names[@]} )); then
+                    lock_installed
+                    theme_file=$(mktemp "$root/.theme.XXXXXX")
+                    printf '%s\n' "${theme_names[pick]}" > "$theme_file"
+                    mv -fT -- "$theme_file" "$root/.theme"
+                    exec 9<&-
+                    notice="Color theme set to ${theme_names[pick]}"
+                fi ;;
             'Navigation — '*)
                 choose_row 'After a successful submission' 'Ask again' 'Always move to next challenge' 'Back'
                 if (( pick == 0 )); then bash "${BASH_SOURCE[0]}" move ask
@@ -1050,6 +1089,7 @@ show_answer() {
 }
 
 main() {
+    load_theme
     if (( $# == 0 )) && [[ ! -t 0 || ! -t 1 ]]; then usage; return; fi
     case "${1:-setup}" in
         menu)

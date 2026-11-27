@@ -103,7 +103,7 @@ Use these numbers in the table of contents or with setup --jump N.
 
 29  Pass arguments to a script
     Bash, positional parameters, shebang, chmod. Format a dock and parcel
-    ID and run the script directly.
+    ID and run the script directly. Try a split terminal in Vim or Neovim.
 
 30  Make a dispatch decision
     Bash if, elif, else. Read a complete example, then write a decision
@@ -117,8 +117,8 @@ Use these numbers in the table of contents or with setup --jump N.
     incoming rows, then write the matching IDs to a file from the script.
 
 33  Remember the last status
-    Walk through an awk array and END example. Keep each parcel’s latest
-    status, then filter it with if.
+    Trace three records through awk fields and an array. Print the saved
+    values in END, then add a condition to filter the final statuses.
 
 34  Rebuild the dispatch packet
     Outcome-based puzzle. Match night-shift approvals to two route sheets
