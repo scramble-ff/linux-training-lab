@@ -311,7 +311,7 @@ class LabTests(unittest.TestCase):
         for color in (81, 213, 221):
             self.assertIn(f"\x1b[1;38;5;{color}m", arcade)
         self.assertIn("Puzzle checklist\n", terminal_stats(option="--details"))
-        self.runner("setup", stdin="5\n4\n3\n9\n")
+        self.runner("setup", stdin="5\n3\n3\n8\n")
         themed = terminal_stats()
         self.assertIn("\x1b[1;93m✦ Player Stats", themed)
         self.assertNotIn("\x1b[1;38;5;213m", themed)
@@ -335,15 +335,16 @@ class LabTests(unittest.TestCase):
         contents = self.runner("setup", stdin="2\n8\n8\n")
         self.assertIn("(01–07) Navigation and file basics", contents)
         self.assertIn("(34–41) Dispatch puzzles", contents)
-        menu = self.runner("setup", stdin="3\n\n9\n")
+        menu = self.runner("setup", stdin="3\n\n8\n")
+        self.assertIn("  1  Continue course\n        Challenge 34", menu)
         self.assertIn("  5  Course options", menu)
         self.assertIn("Puzzle objectives demonstrated:", menu)
         self.assertNotIn("\x1b[", menu)
-        self.runner("setup", stdin="5\n2\n2\n9\n")
+        self.runner("setup", stdin="5\n2\n2\n8\n")
         self.assertTrue((self.root / ".auto-move").exists())
-        self.runner("setup", stdin="5\n2\n1\n9\n")
+        self.runner("setup", stdin="5\n2\n1\n8\n")
         self.assertFalse((self.root / ".auto-move").exists())
-        self.runner("setup", stdin="5\n1\n1\n9\n")
+        self.runner("setup", stdin="5\n1\n1\n8\n")
         self.assertFalse((self.root / "previous-attempts").exists())
         self.runner("restart", "--confirm", "35", success=False)
         self.assertFalse((self.root / "previous-attempts").exists())
@@ -353,16 +354,24 @@ class LabTests(unittest.TestCase):
         stats = self.runner("stats")
         self.assertIn("Guided challenges: 0 / 0 (outside this run)", stats)
         self.assertIn("Puzzle challenges: 0 / 8 (0%)", stats)
-        self.runner("setup", stdin="5\n4\n2\n9\n")
-        options = self.runner("setup", stdin="5\n4\n4\n9\n")
+        self.runner("setup", stdin="5\n3\n2\n8\n")
+        options = self.runner("setup", stdin="5\n3\n4\n8\n")
         self.assertIn("Color theme — Glacier", options)
-        self.runner("setup", stdin="8\n1\n9\n")
+        self.assertIn("  7  How to play\n  8  Exit\n  9  Exit and teardown\n", options)
+        # Save adds Load saved course, shifting the exit rows by one.
+        saved = self.runner("setup", stdin="6\n3\n\n9\n")
+        checkpoint = self.home / "beginnix-progress.txt"
+        self.assertIn(f"Main menu — Checkpoint saved to {checkpoint}", saved)
+        self.assertIn("Puzzle objectives demonstrated:", saved)
+        self.assertTrue(checkpoint.is_file())
         self.assertTrue(self.root.exists())
-        self.runner("save", str(self.home / "saved.txt"))
-        removed = self.runner("setup", stdin="8\n2\n")
+        canceled = self.runner("setup", stdin="10\n1\n9\n")
+        self.assertGreater(canceled.count("Main menu"), 1)
+        self.assertTrue(self.root.exists())
+        removed = self.runner("setup", stdin="10\n2\n")
         self.assertIn("Lab removed.", removed)
         self.assertFalse(self.root.exists())
-        self.assertTrue((self.home / "saved.txt").exists())
+        self.assertTrue(checkpoint.is_file())
 
     def test_review_from_player_stats_keeps_main_attempt(self):
         self.runner("setup", "--jump", "9")
@@ -391,21 +400,24 @@ class LabTests(unittest.TestCase):
 
     def test_menu_arrows_update_in_place(self):
         command = f"stty rows 11 cols 80; bash {shlex.quote(str(SCRIPT))}; exit $?"
-        for no_color in ("", "1"):
-            with self.subTest(no_color=no_color):
+        for term, no_color, fish_color in (("xterm-256color", "", "\x1b[1;38;5;208;40m"),
+                                           ("xterm", "", "\x1b[1;93;40m"), ("xterm", "1", "")):
+            with self.subTest(term=term, no_color=no_color):
                 result = subprocess.run(
                     ["script", "-qec", command, "-E", "never", "/dev/null"],
                     input="x\x1b[B\x1b[A\x1b[A\n", text=True, capture_output=True,
-                    cwd=self.home, env=dict(self.env, TERM="xterm", NO_COLOR=no_color),
+                    cwd=self.home, env=dict(self.env, TERM=term, COLORTERM="", NO_COLOR=no_color),
                     check=True, timeout=5)
                 initial, updates = result.stdout.split("Enter to select", 1)
-                self.assertIn(" ><> Start guided training", initial)
+                highlight = "" if no_color else "\x1b[1;97;45m"
+                pointer = f"{fish_color} ><>{highlight} "
+                self.assertIn(pointer + "Start guided training", initial)
                 self.assertNotIn("\x1b[2J", updates)
                 self.assertNotIn("Main menu", updates)
                 self.assertNotIn("Enter to select", updates)
-                self.assertEqual(updates.count(" ><> Table of contents"), 1)
-                self.assertEqual(updates.count(" ><> Start guided training"), 1)
-                self.assertEqual(updates.count(" ><> Exit"), 1)
+                self.assertEqual(updates.count(pointer + "Table of contents"), 1)
+                self.assertEqual(updates.count(pointer + "Start guided training"), 1)
+                self.assertEqual(updates.count(pointer + "Exit"), 1)
                 # How to play is untouched until the list scrolls on wraparound.
                 self.assertEqual(updates.count("How to play"), 1)
                 self.assertEqual("\x1b[1;97;45m" in updates, not no_color)
@@ -486,7 +498,8 @@ class LabTests(unittest.TestCase):
                 send('printf "arrived-in-%s\\n" "${PWD##*/}"')
                 expect("arrived-in-05")
                 send("menu")
-                expect("\x1b[1;97;45m ><> Continue course")
+                expect("\x1b[1;38;5;208;40m ><>\x1b[1;97;45m Continue course")
+                expect("        Challenge 05 ·")
                 send("")  # Reopen the course in a fresh shell.
                 expect("menu to return to the main menu.")
                 send("cp manifest.txt backup.txt && mv draft.txt ready.txt")

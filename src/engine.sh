@@ -42,15 +42,15 @@ Next lesson     After a correct submission, choose Move to next challenge,
                 Stay and review this challenge, or Always move to next challenge.
                 If you stay, bn current shows how to reach the next lesson.
 Take a break    Type menu at the lesson prompt to return to the main menu.
-                Choose Exit to keep working on this machine later, or
-                Save and quit to also export your main course progress.
+                Choose Save to export a checkpoint and stay in the menu.
+                Choose Exit to leave the lab ready to resume.
+                Choose Exit and teardown to remove the installed lab.
 
 Table of contents groups lessons by topic.
 With an installed course, picking the current lesson resumes it. Picking
 another opens separate practice. A [~] marks a walkthrough completion;
 [x] includes independent replays. Course options includes restart,
-navigation preferences and color themes. Choose Teardown on the main menu
-to remove the installed lab. Open Player Stats to review
+navigation preferences and color themes. Open Player Stats to review
 lessons where you used a hint or a walkthrough.
 GUIDE
 }
@@ -71,6 +71,10 @@ At the lesson prompt
   bn check                      Check the active work without advancing.
   bn restart                    Preview the active lesson reset and backup.
   bn move ask | always          Set the after-submission navigation preference.
+  labalias ll 'ls -lah'         Save a lab shortcut. Type ll to use it.
+                                Repeat with the same name to update it.
+                                Type alias ll to inspect its definition.
+                                Saved aliases apply to practice too and are removed by teardown.
   bn help      (-h, --help)      Show this guide.
   menu (or bn menu)             Return to the main menu and keep your work.
 
@@ -80,7 +84,7 @@ all objectives must still pass together to finish. An independent practice
 replay can certify a previously assisted completion in the main course.
 
 Saving and restoring
-  Save and quit writes beginnix-progress.txt in the folder where you
+  Save writes beginnix-progress.txt in the folder where you
   launched Beginnix. Launch from that folder again and choose Load saved
   course. If a course is installed, loading archives it first.
   A checkpoint saves progress and scores. Loading regenerates the active
@@ -325,6 +329,26 @@ submit() {
     fi
     command beginnix submit "$@"
 }
+labalias() {
+    if [[ $# != 2 || -z $1 || $1 == [0-9]* || $1 == *[!a-zA-Z0-9_]* ||
+          -z $2 || $2 == *$'\n'* ]]; then
+        printf "%s\n" "Usage: labalias NAME 'command and arguments'" >&2
+        return 1
+    fi
+    (
+        flock -x 9 || exit 1
+        printf '%s=%s\n' "$1" "$2" >&9
+    ) 9>>"$HOME/.linux-training-lab/aliases" || return 1
+    builtin alias "$1=$2"
+}
+
+_bn_load_aliases() {
+    local entry file="$HOME/.linux-training-lab/aliases"
+    [[ -f "$file" ]] || return 0
+    while IFS= read -r entry; do
+        builtin alias "$entry"
+    done < "$file"
+}
 COMMANDS
     printf '_bn_course_ids=(%s)\n' "${course_order[*]}" >> "$root/commands.sh"
     cat > "$root/.zshrc" <<'ZSHRC'
@@ -338,6 +362,7 @@ if [[ -t 2 && ${TERM:-dumb} != dumb && -z ${NO_COLOR:-} ]]; then
 %# "
 fi
 unset ZDOTDIR
+_bn_load_aliases
 ZSHRC
     cat > "$root/bashrc" <<'BASHRC'
 source "$HOME/.linux-training-lab/commands.sh"
@@ -348,6 +373,7 @@ if [[ -t 2 && ${TERM:-dumb} != dumb && -z ${NO_COLOR:-} ]]; then
     _bn_prompt_template='\['"$BEGINNIX_BADGE"'\][BEGINNIX LAB] [CHALLENGE_LABEL]\[\e[0m\] \['"$BEGINNIX_PATH_COLOR"'\]\w\[\e[0m\]\n\$ '
     alias ls='ls --color=auto'
 fi
+_bn_load_aliases
 BASHRC
     printf '%s\n' "$version" > "$root/.linux-lab-install"
 }
@@ -506,8 +532,10 @@ select_shell() {
 }
 
 show_banner() {
+    local fish_indent
     if [[ -t 0 && -t 1 ]] && (( cols >= 69 && rows >= 22 )); then
         banner_rows=12
+        fish_indent=32
         cat <<'LOGO'
  /$$$$$$$                      /$$                     /$$
 | $$__  $$                    |__/                    |__/
@@ -520,12 +548,13 @@ show_banner() {
                      /$$  \ $$
                     |  $$$$$$/
                      \______/
-                                ><>
 LOGO
     else
         banner_rows=2
-        printf ' BEGINNIX\n   ><>\n'
+        fish_indent=3
+        printf ' BEGINNIX\n'
     fi
+    printf '%*s%s><>%s\n' "$fish_indent" '' "$fish_color" "$reset"
 }
 
 menu_close() {
@@ -540,7 +569,7 @@ choose_row() {
     shift
     local -a options=("$@")
     local key suffix size rows cols i start limit n filled empty width banner_rows
-    local highlight='' reset='' label_width label row footer=' Up/Down to move   Enter to select'
+    local highlight='' fish_color='' reset='' label_width label row footer=' Up/Down to move   Enter to select'
     local interactive=0 cursor_menu=0 previous_size='' previous_pick=-1 previous_start=-1
     local full_draw visible offset detail_line option_text padding
     local style=${menu_style:-page} detail=${menu_detail:-} back=-1
@@ -553,7 +582,13 @@ choose_row() {
         interactive=1
         if [[ ${TERM:-dumb} != dumb ]]; then
             cursor_menu=1
-            if [[ -z ${NO_COLOR:-} ]]; then highlight=$theme_badge reset=$'\033[0m'; fi
+            if [[ -z ${NO_COLOR:-} ]]; then
+                highlight=$theme_badge reset=$'\033[0m'
+                fish_color=$'\033[1;93;40m'
+                if [[ "$TERM" == *256color* || ${COLORTERM:-} == truecolor || ${COLORTERM:-} == 24bit ]]; then
+                    fish_color=$'\033[1;38;5;208;40m'
+                fi
+            fi
         fi
     fi
     pick=0
@@ -578,7 +613,6 @@ choose_row() {
                 if [[ "$style" == home ]]; then
                     if [[ -n "$highlight" ]]; then printf '%s' "$theme_secondary"; fi
                     show_banner
-                    printf '%s' "$reset"
                 else printf ' BEGINNIX / Neon Harbor Dispatch\n'; banner_rows=1; fi
                 width=$total
                 if (( cols < 65 )); then width=12; fi
@@ -610,7 +644,8 @@ choose_row() {
             if (( i == pick )); then
                 printf -v padding '%*s' "$((label_width-${#option_text}))" ''
                 label=" ><> $option_text$padding"
-                row="$highlight${label:0:cols}$reset"
+                label=${label:0:cols}
+                row="$fish_color${label:0:4}$highlight${label:4}$reset"
             else
                 label="     $option_text"
                 row=${label:0:cols}
@@ -894,7 +929,7 @@ lab_menu() {
             if (( first_challenge >= section_starts[-2] )); then run_label=puzzles; fi
             if (( current <= total )); then
                 options+=('Continue course')
-                printf -v home_detail 'Challenge %02d · %s' "$(challenge_position "$current")" "${lesson_titles[current]}"
+                printf -v home_detail '   Challenge %02d · %s' "$(challenge_position "$current")" "${lesson_titles[current]}"
             fi
         else
             practice_dir=''
@@ -907,10 +942,9 @@ lab_menu() {
             if [[ -n "$practice_dir" ]]; then options+=('Resume last practice'); fi
         else options+=('More starting options'); fi
         if [[ -f "$launch_save" ]]; then options+=('Load saved course'); fi
-        if installed; then options+=('Course options' 'Save and quit'); fi
-        options+=('How to play')
-        if installed; then options+=('Teardown'); fi
-        options+=('Exit')
+        if installed; then options+=('Course options' 'Save'); fi
+        options+=('How to play' 'Exit')
+        if installed; then options+=('Exit and teardown'); fi
         menu_style=home menu_detail="$home_detail" choose_row "Main menu${notice:+ — $notice}" "${options[@]}"
         notice=''
         choice=${options[pick]}
@@ -919,7 +953,7 @@ lab_menu() {
             if (( current <= total )); then options+=('Restart main course lesson'); fi
             if [[ -f "$root/.auto-move" ]]; then options+=('Navigation — Always move to next challenge')
             else options+=('Navigation — Ask after submission'); fi
-            options+=('Teardown' "Color theme — $theme_name" 'Back')
+            options+=("Color theme — $theme_name" 'Back')
             choose_row 'Course options' "${options[@]}"
             choice=${options[pick]}
         fi
@@ -962,12 +996,9 @@ lab_menu() {
                 printf '\nPress Enter to return to the main menu. '
                 IFS= read -r || break
                 ;;
-            'Save and quit')
-                if notice=$("$root/bin/beginnix" save "$launch_save" 2>&1); then
-                    menu_close
-                    printf '%s\n' "$notice"
-                    break
-                fi ;;
+            Save)
+                notice=$("$root/bin/beginnix" save "$launch_save" 2>&1) || :
+                ;;
             'Load saved course')
                 if installed; then
                     choose_row 'Load checkpoint and archive the current lab?' 'Cancel' 'Load saved course'
@@ -980,7 +1011,7 @@ lab_menu() {
                     if [[ -n "$notice" ]]; then menu_close; printf '%s\n' "$notice"; fi
                     notice=''
                 fi ;;
-            Teardown)
+            'Exit and teardown')
                 choose_row 'Delete the lab, practice sessions and archived labs? Exported checkpoints are kept.' 'Cancel' 'Delete lab'
                 if (( pick == 1 )); then
                     teardown_lab
