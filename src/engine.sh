@@ -213,11 +213,11 @@ lesson_heading() {
 }
 
 display_lesson() {
-    local line title position section white='' reset=''
+    local line title position section white='' red='' reset=''
     position=$(challenge_position "$current")
     section=$(section_index "$position")
     if [[ -t 1 && ${TERM:-dumb} != dumb && -z ${NO_COLOR:-} ]]; then
-        white=$'\033[1;97m' reset=$'\033[0m'
+        white=$'\033[1;97m' red=$'\033[1;31m' reset=$'\033[0m'
     fi
     {
         IFS= read -r title || return 1
@@ -228,6 +228,7 @@ display_lesson() {
                 'Your task'|'Suggested commands'|'Shell tip') lesson_heading "$line" ;;
                 'Try this') lesson_heading "$line" example ;;
                 'How to submit') lesson_heading "$line" submit ;;
+                '  WARNING:'*) printf '%s%s%s\n' "$red" "$line" "$reset" ;;
                 '  '*) printf '%s%s%s\n' "$white" "$line" "$reset" ;;
                 *) printf '%s\n' "$line" ;;
             esac

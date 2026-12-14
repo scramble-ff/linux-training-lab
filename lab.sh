@@ -216,11 +216,11 @@ lesson_heading() {
 }
 
 display_lesson() {
-    local line title position section white='' reset=''
+    local line title position section white='' red='' reset=''
     position=$(challenge_position "$current")
     section=$(section_index "$position")
     if [[ -t 1 && ${TERM:-dumb} != dumb && -z ${NO_COLOR:-} ]]; then
-        white=$'\033[1;97m' reset=$'\033[0m'
+        white=$'\033[1;97m' red=$'\033[1;31m' reset=$'\033[0m'
     fi
     {
         IFS= read -r title || return 1
@@ -231,6 +231,7 @@ display_lesson() {
                 'Your task'|'Suggested commands'|'Shell tip') lesson_heading "$line" ;;
                 'Try this') lesson_heading "$line" example ;;
                 'How to submit') lesson_heading "$line" submit ;;
+                '  WARNING:'*) printf '%s%s%s\n' "$red" "$line" "$reset" ;;
                 '  '*) printf '%s%s%s\n' "$white" "$line" "$reset" ;;
                 *) printf '%s\n' "$line" ;;
             esac
@@ -1347,7 +1348,7 @@ main() {
 previous_course_order=(1 2 6 19 20 21 22 23 24 25 26 3 4 18 41 7 8 9 10 12 11 13 14 15 16 17 5 27 28 29 30)
 course_order=(1 2 6 19 20 21 22 23 24 31 25 26 3 4 18 41 7 8 9 10 12 11 13 14 15 16 17 5 32 33 34 35 36 27 29 30 28 37 38 39 40)
 total=${#course_order[@]}
-version=58
+version=59
 puzzle_start_id=27
 lesson_titles=(
     [41]="Fetch the relay system label"
@@ -1556,7 +1557,26 @@ refresh_search_fixtures() {
 }
 
 refresh_lesson_prompts() {
-    local lesson lesson_dir
+    local lesson lesson_dir gate replacement
+    lesson_dir=$(folder 24)
+    gate="$lesson_dir/check-in.sh"
+    if [[ ! -e "$state_dir/.gate-warning-v59" && -f "$gate" && ! -L "$gate" &&
+          ! -L "$lesson_dir" && ! -L "${lesson_dir%/*}" && ! -L "$lesson_dir/README.txt" ]]; then
+        # Upgrade only the original gate script and preserve execute permissions.
+        if cmp -s -- "$gate" - <<'OLD_GATE'
+#!/usr/bin/env bash
+printf 'Station online\n'
+printf 'Parcel label missing\n' >&2
+OLD_GATE
+        then
+            replacement=$(mktemp "$lesson_dir/.gate.XXXXXX")
+            write_gate_check > "$replacement"
+            chmod --reference="$gate" "$replacement"
+            mv -fT -- "$replacement" "$gate"
+            write_intro 24 "$lesson_dir"
+        fi
+        touch -- "$state_dir/.gate-warning-v59"
+    fi
     if [[ ! -e "$state_dir/.lesson-prompts-v53" ]]; then
         for lesson in "${course_order[@]}"; do
             lesson_dir=$(folder "$lesson")
@@ -1710,6 +1730,19 @@ expand_search_fixture() {
     esac
 }
 
+write_gate_check() {
+    cat <<'CHECK'
+#!/usr/bin/env bash
+printf 'Station online\n'
+warning='WARNING: Parcel label missing'
+if [[ -t 2 && ${TERM:-dumb} != dumb && -z ${NO_COLOR:-} ]]; then
+    printf '\033[1;31m%s\033[0m\n' "$warning" >&2
+else
+    printf '%s\n' "$warning" >&2
+fi
+CHECK
+}
+
 prepare() {
     local id=$1 destination=${2:-$(folder "$1")} variant=0
     mkdir -p -- "$destination"
@@ -1759,13 +1792,7 @@ prepare() {
             printf 'North route log\n' > "$destination/delivery batch/route north.log"
             printf 'Departure schedule\n' > "$destination/delivery batch/schedule.txt"
             ;;
-        24)
-            cat > "$destination/check-in.sh" <<'CHECK'
-#!/usr/bin/env bash
-printf 'Station online\n'
-printf 'Parcel label missing\n' >&2
-CHECK
-            ;;
+        24) write_gate_check > "$destination/check-in.sh" ;;
         27) write_dispatch_packet "$destination" ;;
         28) write_hold_audit "$destination" ;;
         29) write_intake_audit "$destination" ;;
@@ -1896,7 +1923,7 @@ check_practice() {
             ;;
         24)
             check_report "$destination/reception.txt" 'Station online' 'Save the normal output in reception.txt.'
-            check_report "$destination/problems.txt" 'Parcel label missing' 'Save the error output in problems.txt.'
+            check_report "$destination/problems.txt" 'WARNING: Parcel label missing' 'Save the error output in problems.txt.'
             ;;
         25) check_report "$destination/changed-parcel.txt" BOX-208 'Record just the ID of the changed parcel.' ;;
         26)
@@ -3306,39 +3333,85 @@ ANSWER
 Separate output and errors
 
 Your task
-The drone gate sends arrivals and scanner faults to the same terminal.
-Save normal output in reception.txt and errors in problems.txt.
+The gate needs two records from one run of check-in.sh.
+Save the station status in reception.txt and keep it visible on screen.
+Save the warning in problems.txt so only the status appears on screen.
 
 Try this
-Run chmod u+x check-in.sh to give yourself permission to run the script.
-Here u means the file's owner, + adds a permission, and x means execute.
-You can now run it as ./check-in.sh from this folder.
+1. Run the gate check.
 
-Programs have two output streams. Standard output (stdout, stream 1)
-carries results. Standard error (stderr, stream 2) carries diagnostics.
-Both normally appear on your screen. Try this example:
+Give yourself permission to run the script, then run it from this folder.
+In u+x, u means the owner, + adds permission, and x means execute.
 
-  ls check-in.sh missing-example.txt 2> errors-example.txt | tee listed.txt
+  chmod u+x check-in.sh
+  ./check-in.sh
 
-ls lists the existing file on stdout. The pipe sends that list to tee,
-which shows it and saves it in listed.txt. The shell sends the error
-about the missing file to errors-example.txt. Use cat to compare them.
+You should see these two lines.
 
-Apply this to ./check-in.sh. Keep its normal status visible as tee saves it.
+  Station online
+  WARNING: Parcel label missing
+
+The warning is part of the exercise. The script worked!
+
+2. Find out where each line goes.
+
+A program can send messages along two separate paths called streams.
+Both normally lead to your screen.
+
+Standard output (stdout, stream 1) carries the result of a command.
+Here the result is Station online.
+
+Standard error (stderr, stream 2) carries warnings and errors.
+The script labels its warning with WARNING. The red color only appears
+on terminals with color enabled. The label stays in the saved file.
+
+In the last lesson you used > to save output. It saves only stdout.
+
+  ./check-in.sh > status-demo.txt
+
+Only the warning stays on screen. Read the file to find the status.
+
+  cat status-demo.txt
+
+Now try 2> instead. The 2 selects stderr. Keep the 2 and > together.
+
+  ./check-in.sh 2> warning-demo.txt
+
+Which line stayed on screen? Check where the other one went.
+
+  cat warning-demo.txt
+
+3. Keep a copy of what you see.
+
+  printf '%s\n' 'Gate open' | tee gate-demo.txt
+  cat gate-demo.txt
+
+The pipe (|) passes stdout from printf to tee. You see Gate open
+once because tee displays it while saving a copy. You see it again
+when cat reads that copy.
+
+Now combine the two ideas in one command. Send the warning to its
+file with 2> before the pipe, then use tee to save and show the status.
+Use the filenames from Your task and check both files with cat.
 
 Suggested commands
-  chmod  tee  cat  ls
+  chmod  cat  printf  tee
 PROMPT
-        24:hint) printf 'Normal output and errors travel on separate streams. Send only errors straight to a file, and pass normal output to the command that can display and save it.\n' ;;
+        24:hint) printf 'Think back to the two practice runs. Which one left only the station status on screen? How could you keep a copy of that line?\n' ;;
         24:answer) cat <<'ANSWER' ;;
   chmod u+x check-in.sh
   ./check-in.sh 2> problems.txt | tee reception.txt
-  cat problems.txt
 
-The shell redirects errors from Bash to problems.txt. The pipe
-carries normal output to tee, which displays and saves it.
+The script sends the WARNING line to stderr. The shell saves it in
+problems.txt. Station online travels through the pipe to tee,
+which displays it and saves a copy in reception.txt.
+
+Check each file separately.
+
+  cat reception.txt
+  cat problems.txt
 ANSWER
-        24:debrief) printf 'The shell redirects standard error with 2>. tee reads standard input and copies it to both the terminal output and a file.\n' ;;
+        24:debrief) printf 'You kept the status visible and saved the warning for later. Use > to save normal output (stdout), 2> to save errors (stderr), and | tee to display normal output while saving a copy.\n' ;;
         25:intro) cat <<'PROMPT' ;;
 Compare the manifests
 

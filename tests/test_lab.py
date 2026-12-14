@@ -385,7 +385,13 @@ class LabTests(unittest.TestCase):
         review = self.root / (".practice." + practice_id) / "lessons/09"
         self.assertFalse((review / "my-notes").exists())
         (review / "reception.txt").write_text("Station online\n")
-        (review / "problems.txt").write_text("Parcel label missing\n")
+        gate = review / "check-in.sh"
+        gate.chmod(0o700)
+        with (review / "problems.txt").open("w") as errors:
+            result = subprocess.run([gate], env=dict(self.env, TERM="xterm", NO_COLOR=""),
+                                    stdout=subprocess.PIPE, stderr=errors, text=True, check=True)
+        self.assertEqual(result.stdout, "Station online\n")
+        self.assertEqual((review / "problems.txt").read_text(), "WARNING: Parcel label missing\n")
         receipt = self.runner("submit")
         self.assertLess(receipt.index("✓ reception.txt"), receipt.index("What you practiced"))
         self.assertLess(receipt.index("What you practiced"), receipt.index("Challenge 10"))

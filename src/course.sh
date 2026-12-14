@@ -1,7 +1,7 @@
 previous_course_order=(1 2 6 19 20 21 22 23 24 25 26 3 4 18 41 7 8 9 10 12 11 13 14 15 16 17 5 27 28 29 30)
 course_order=(1 2 6 19 20 21 22 23 24 31 25 26 3 4 18 41 7 8 9 10 12 11 13 14 15 16 17 5 32 33 34 35 36 27 29 30 28 37 38 39 40)
 total=${#course_order[@]}
-version=58
+version=59
 puzzle_start_id=27
 lesson_titles=(
     [41]="Fetch the relay system label"
@@ -210,7 +210,26 @@ refresh_search_fixtures() {
 }
 
 refresh_lesson_prompts() {
-    local lesson lesson_dir
+    local lesson lesson_dir gate replacement
+    lesson_dir=$(folder 24)
+    gate="$lesson_dir/check-in.sh"
+    if [[ ! -e "$state_dir/.gate-warning-v59" && -f "$gate" && ! -L "$gate" &&
+          ! -L "$lesson_dir" && ! -L "${lesson_dir%/*}" && ! -L "$lesson_dir/README.txt" ]]; then
+        # Upgrade only the original gate script and preserve execute permissions.
+        if cmp -s -- "$gate" - <<'OLD_GATE'
+#!/usr/bin/env bash
+printf 'Station online\n'
+printf 'Parcel label missing\n' >&2
+OLD_GATE
+        then
+            replacement=$(mktemp "$lesson_dir/.gate.XXXXXX")
+            write_gate_check > "$replacement"
+            chmod --reference="$gate" "$replacement"
+            mv -fT -- "$replacement" "$gate"
+            write_intro 24 "$lesson_dir"
+        fi
+        touch -- "$state_dir/.gate-warning-v59"
+    fi
     if [[ ! -e "$state_dir/.lesson-prompts-v53" ]]; then
         for lesson in "${course_order[@]}"; do
             lesson_dir=$(folder "$lesson")
